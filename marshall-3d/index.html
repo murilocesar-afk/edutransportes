@@ -1,0 +1,1078 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Compactador Marshall 3D</title>
+<meta name="description" content="Simulador 3D do ensaio de compactação Marshall (DNIT-ME 043/95, NBR 15785, ASTM D6926) para misturas asfálticas e solos.">
+<meta name="theme-color" content="#eef1f3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e1418" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='14' y='2' width='4' height='22' fill='%232c4a63'/%3E%3Crect x='7' y='6' width='18' height='8' rx='1' fill='%23b45f06'/%3E%3Crect x='6' y='24' width='20' height='6' rx='1' fill='%232c4a63'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: bancada de laboratório — painel de controle à esquerda, compactador 3D ao centro, instrumentação (leituras + gráficos) abaixo */
+:root {
+  --bg: #eef1f3; --panel: #ffffff; --ink: #14202b; --muted: #56646f; --line: #d3dae0;
+  --accent: #b45f06; --accent-ink: #ffffff; --steel: #2f6690; --scene: #dde3e8;
+  --ok: #1f7a4d; --warn: #a1660b; --bad: #b42318; --chip: #f3f5f7;
+  --f-display: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
+  --f-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0e1418; --panel: #151d23; --ink: #e5ecf1; --muted: #95a4af; --line: #26323b;
+  --accent: #f0a43a; --accent-ink: #1a1206; --steel: #7fb0d4; --scene: #0a0f13;
+  --ok: #4cc38a; --warn: #e3b341; --bad: #f47067; --chip: #1b252c; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #0e1418; --panel: #151d23; --ink: #e5ecf1; --muted: #95a4af; --line: #26323b;
+  --accent: #f0a43a; --accent-ink: #1a1206; --steel: #7fb0d4; --scene: #0a0f13;
+  --ok: #4cc38a; --warn: #e3b341; --bad: #f47067; --chip: #1b252c; color-scheme: dark; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 14px; line-height: 1.45;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 16px 32px; }
+.wrap { max-width: 1360px; margin: 0 auto; display: grid; gap: 14px; }
+header.top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; }
+h1 { font-family: var(--f-display); font-weight: 700; font-size: 30px; letter-spacing: .01em; margin: 0; text-wrap: balance; }
+.sub { color: var(--muted); font-size: 13px; }
+.norm { font-family: var(--f-mono); font-size: 11.5px; color: var(--muted); border: 1px solid var(--line); padding: 2px 8px; border-radius: 3px; }
+.grid { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 14px; align-items: start; }
+@media (max-width: 900px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+.controls { padding: 14px; display: grid; gap: 14px; }
+.sec-label { font-family: var(--f-display); font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .09em; color: var(--muted); margin: 0; }
+.field { display: grid; gap: 5px; }
+.field label { font-weight: 500; font-size: 13px; display: flex; justify-content: space-between; gap: 8px; }
+.field label output { font-family: var(--f-mono); font-size: 12.5px; color: var(--accent); font-variant-numeric: tabular-nums; }
+.hint { font-size: 12px; color: var(--muted); }
+select, input[type=range] { width: 100%; }
+select { font: inherit; padding: 7px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--ink); }
+input[type=range] { accent-color: var(--accent); }
+.seg { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg label { text-align: center; padding: 6px 0; cursor: pointer; font-family: var(--f-mono); font-size: 13px; border-left: 1px solid var(--line); justify-content: center; }
+.seg label:first-of-type { border-left: 0; }
+.seg input:checked + label { background: var(--accent); color: var(--accent-ink); }
+.seg input:focus-visible + label { outline: 2px solid var(--steel); outline-offset: -2px; }
+.btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+button { font: 600 13px var(--f-body); padding: 9px 10px; border-radius: 4px; border: 1px solid var(--line); background: var(--chip); color: var(--ink); cursor: pointer; }
+button:hover { border-color: var(--muted); }
+button:focus-visible { outline: 2px solid var(--steel); outline-offset: 2px; }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); grid-column: 1 / -1; font-size: 14px; }
+.check { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+.stage { position: relative; min-width: 0; overflow: hidden; }
+#view { display: block; width: 100%; height: min(68vh, 620px); min-height: 380px; touch-action: none; cursor: grab; border-radius: 6px; background: var(--scene); }
+#view:active { cursor: grabbing; }
+.hud { position: absolute; left: 12px; top: 12px; display: grid; gap: 4px; pointer-events: none; }
+.hud .big { font-family: var(--f-display); font-size: 26px; font-weight: 700; line-height: 1; }
+.hud .phase { font-family: var(--f-mono); font-size: 12px; color: var(--muted); }
+.hud .tag { justify-self: start; font-family: var(--f-mono); font-size: 11.5px; padding: 2px 7px; border-radius: 3px; background: var(--panel); border: 1px solid var(--line); }
+.legend3d { position: absolute; right: 12px; bottom: 10px; font-size: 11.5px; color: var(--muted); pointer-events: none; text-align: right; }
+.readouts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0; }
+.ro { padding: 10px 14px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); min-width: 0; }
+.ro .k { font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.ro .v { font-family: var(--f-mono); font-size: 20px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ro .v small { font-size: 12px; color: var(--muted); margin-left: 3px; }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
+.chart { padding: 12px 14px 10px; min-width: 0; }
+.chart h3 { margin: 0 0 2px; font-family: var(--f-display); font-size: 17px; font-weight: 600; }
+.chart p { margin: 0 0 6px; font-size: 12px; color: var(--muted); }
+.chart canvas { width: 100%; height: 230px; display: block; }
+.results { padding: 14px; display: grid; gap: 10px; }
+.results h3 { margin: 0; font-family: var(--f-display); font-size: 19px; }
+.tbl { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+td.num { font-family: var(--f-mono); font-variant-numeric: tabular-nums; text-align: right; }
+.pill { font-family: var(--f-mono); font-size: 11.5px; padding: 1px 7px; border-radius: 10px; border: 1px solid currentColor; white-space: nowrap; }
+.pill.ok { color: var(--ok); } .pill.warn { color: var(--warn); } .pill.bad { color: var(--bad); }
+.notes { font-size: 12.5px; color: var(--muted); max-width: 80ch; display: grid; gap: 6px; }
+.notes b { color: var(--ink); font-weight: 600; }
+details summary { cursor: pointer; font-weight: 600; color: var(--ink); }
+#err { display: none; padding: 12px; color: var(--bad); }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header class="top">
+    <h1>Compactador Marshall 3D</h1>
+    <span class="norm">DNIT-ME 043/95 · ABNT NBR 15785 · ASTM D6926</span>
+    <span class="sub">Soquete de 4,536 kg em queda livre de 457,2 mm sobre molde de 101,6 mm</span>
+  </header>
+
+  <div class="grid">
+    <aside class="panel controls" aria-label="Parâmetros do ensaio">
+      <p class="sec-label">Material do corpo de prova</p>
+      <div class="field">
+        <label for="mat">Material</label>
+        <select id="mat"></select>
+        <span class="hint" id="matHint"></span>
+      </div>
+
+      <div class="field" id="fTemp">
+        <label for="temp">Temperatura de compactação <output id="tempOut"></output></label>
+        <input type="range" id="temp" min="100" max="185" step="1" value="150">
+        <span class="hint" id="viscHint"></span>
+      </div>
+      <div class="field" id="fMoist" hidden>
+        <label for="moist">Umidade de moldagem w <output id="moistOut"></output></label>
+        <input type="range" id="moist" min="2" max="35" step="0.5" value="14">
+        <span class="hint" id="moistHint"></span>
+      </div>
+
+      <p class="sec-label">Ensaio</p>
+      <div class="field">
+        <label>Golpes por face</label>
+        <div class="seg" role="radiogroup" aria-label="Golpes por face">
+          <input type="radio" name="blows" id="b35" value="35"><label for="b35">35</label>
+          <input type="radio" name="blows" id="b50" value="50"><label for="b50">50</label>
+          <input type="radio" name="blows" id="b75" value="75" checked><label for="b75">75</label>
+        </div>
+        <span class="hint">35 tráfego leve · 50 médio · 75 pesado</span>
+      </div>
+      <div class="field">
+        <label for="bpm">Velocidade do ensaio <output id="bpmOut"></output></label>
+        <input type="range" id="bpm" min="20" max="100" step="1" value="60">
+        <span class="hint">Golpes por minuto. A norma pede 60 ± 5. Mais lento = mais tempo para a mistura esfriar.</span>
+      </div>
+
+      <p class="sec-label">Visualização</p>
+      <div class="field">
+        <label for="speed">Velocidade de exibição <output id="speedOut"></output></label>
+        <input type="range" id="speed" min="0" max="8" step="1" value="4">
+        <span class="hint">Câmera lenta para ver o pulso de impacto (≈ 3 ms).</span>
+      </div>
+      <label class="check"><input type="checkbox" id="cut" checked> Corte no molde (ver o interior)</label>
+
+      <div class="btns">
+        <button class="primary" id="btnRun">Pausar</button>
+        <button id="btnReset">Reiniciar</button>
+        <button id="btnSkip">Ir ao resultado</button>
+      </div>
+    </aside>
+
+    <section class="stage panel">
+      <canvas id="view" aria-label="Simulação 3D do compactador Marshall"></canvas>
+      <div class="hud">
+        <div class="big" id="hudBlow">Golpe 0 / 150</div>
+        <div class="phase" id="hudPhase">Preparando</div>
+        <div class="tag" id="hudSpeed">1×</div>
+      </div>
+      <div class="legend3d">Arraste para girar · roda/pinça para aproximar</div>
+      <div id="err"></div>
+    </section>
+  </div>
+
+  <section class="panel readouts" aria-label="Leituras">
+    <div class="ro"><div class="k">Altura do CP</div><div class="v" id="rH">–</div></div>
+    <div class="ro"><div class="k">Vazios de ar Va</div><div class="v" id="rVa">–</div></div>
+    <div class="ro"><div class="k" id="kDens">Gmb</div><div class="v" id="rDens">–</div></div>
+    <div class="ro"><div class="k" id="kTemp">Temperatura</div><div class="v" id="rT">–</div></div>
+    <div class="ro"><div class="k">Velocidade de impacto</div><div class="v" id="rV">–</div></div>
+    <div class="ro"><div class="k">Força de pico no CP</div><div class="v" id="rF">–</div></div>
+    <div class="ro"><div class="k">Duração do contato</div><div class="v" id="rTc">–</div></div>
+    <div class="ro"><div class="k">Recalque no golpe</div><div class="v" id="rdH">–</div></div>
+    <div class="ro"><div class="k">Ricochete do soquete</div><div class="v" id="rReb">–</div></div>
+    <div class="ro"><div class="k">Energia específica</div><div class="v" id="rE">–</div></div>
+  </section>
+
+  <div class="charts">
+    <div class="panel chart">
+      <h3>Densificação por golpe</h3>
+      <p>Vazios de ar (Va) após cada golpe. A linha tracejada marca a inversão do molde.</p>
+      <canvas id="chVa"></canvas>
+    </div>
+    <div class="panel chart">
+      <h3>Pulso de impacto do último golpe</h3>
+      <p><span style="color:var(--accent)">■</span> força pé→CP &nbsp; <span style="color:var(--steel)">■</span> força soquete→flange</p>
+      <canvas id="chF"></canvas>
+    </div>
+    <div class="panel chart" id="curveBox" hidden>
+      <h3>Curva de compactação (energia Marshall)</h3>
+      <p>Massa específica aparente seca × umidade, com a curva de saturação (S = 100%). <button id="btnCurve" style="padding:3px 8px;font-size:12px">Calcular curva</button></p>
+      <canvas id="chCurve"></canvas>
+    </div>
+  </div>
+
+  <section class="panel results" id="results">
+    <h3>Resultado do corpo de prova</h3>
+    <div class="tbl"><table id="resTable"><tbody><tr><td>O resultado aparece quando os golpes nas duas faces terminam.</td></tr></tbody></table></div>
+  </section>
+
+  <section class="notes">
+    <details>
+      <summary>Como a física é calculada</summary>
+      <p><b>Queda do soquete.</b> O soquete (4,536 kg) é um corpo rígido no motor de física <b>cannon-es</b>, restrito à haste guia (só translação vertical), com gravidade de 9,807 m/s² e atrito de 0,4 N na haste. Ele cai 457,2 mm e chega à flange com ≈ 2,99 m/s (≈ 20,3 J).</p>
+      <p><b>Impacto.</b> Cada golpe é integrado como um sistema de 2 graus de liberdade (soquete + pé de compactação de 2,0 kg), passo de 1 µs. O contato aço-aço soquete/flange é uma mola-amortecedor (k = 3×10⁸ N/m, coeficiente de restituição 0,75). O corpo de prova é um modelo reológico elasto-viscoplástico: mola com amortecimento (rigidez E·A/H) em série com um elemento viscoplástico tipo Perzyna, ε̇ₚ = ε̇₀ (σ/σᵧ)ⁿ. A tensão de escoamento endurece com a densificação, σᵧ = σ₀·exp[β(Va₀ − Va)]·(Va₀ − Va,res)/(Va − Va,res), o que reproduz a queda de Va aproximadamente linear com log(N).</p>
+      <p><b>Temperatura.</b> A viscosidade do ligante segue a relação A-VTS (ASTM D2493), log log η = A + VTS·log T(°R). A resistência da mistura escala com (η/0,28 Pa·s)^0,12. O CP esfria pela lei de Newton (τ = 25 min); a inversão do molde soma 20 s de resfriamento.</p>
+      <p><b>Solos.</b> A rigidez cresce no ramo seco (sucção, fator exp[4,5(w_ót − w)/w_ót]) e no ramo úmido o ar ocluído impede que Va feche. Disso surge a curva de compactação com pico perto da umidade ótima. A norma de compactação de solos no Brasil é o Proctor (ABNT NBR 7182); aqui o solo recebe a energia do soquete Marshall, que é maior que a do Proctor modificado.</p>
+      <p><b>Calibração.</b> Parâmetros ajustados para um CBUQ Faixa C com CAP 50/70 a 150 °C dar ≈ 6%, 5% e 4% de vazios com 35, 50 e 75 golpes por face. Os valores servem para ensino e comparação entre cenários; não substituem o ensaio em laboratório. As partículas na tela são ilustrativas: são despejadas no molde pela física e depois acompanham a deformação do CP.</p>
+    </details>
+  </section>
+</div>
+
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import * as CANNON from 'https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js';
+
+/* ======================= MODELO FÍSICO ======================= */
+const G = 9.80665, RHO_W = 1000, T_AMB = 25, TAU_COOL = 1500, FLIP_COOL_S = 20;
+const HAM = { m: 4.536, h: 0.4572, footMass: 2.0, D: 0.1016 };
+const AREA = Math.PI * HAM.D * HAM.D / 4;
+const MOLD_H = 0.0762, COLLAR_H = 0.05;
+const ASPH = { E0: 7.919e6, beta: 12.873, n: 1.5972, eps0: 1.8395, Va0: 0.30, VaRes: 0.01, alpha: 0.12 };
+const SOIL = { E0: 7.919e6, beta: 12.873, n: 1.5972, eps0: 1.8395, Va0: 0.40, VaRes: 0.02, kw: 4.5, kwet: 0.10 };
+
+const MATERIALS = [
+  { id: 'cbuqC', name: 'CBUQ Faixa C · CAP 50/70', family: 'asphalt', ...ASPH, sigC: 35520, Gmm: 2.450, Gsb: 2.650, Pb: 5.3, binder: { A: 10.90, VTS: -3.65, name: 'CAP 50/70' }, Tdef: 150, blows: 75,
+    hint: 'Concreto asfáltico denso, Dmáx 12,5 mm. Camada de rolamento.', col: { agg: [0x5d5853, 0x6f6a64, 0x4a4642, 0x7a746c], mastic: 0x1c1a18 }, rMin: 0.0042, rMax: 0.0075 },
+  { id: 'cbuqB', name: 'CBUQ Faixa B · CAP 50/70', family: 'asphalt', ...ASPH, sigC: 39780, Gmm: 2.470, Gsb: 2.660, Pb: 4.6, binder: { A: 10.90, VTS: -3.65, name: 'CAP 50/70' }, Tdef: 150, blows: 75,
+    hint: 'Graduação mais grossa (Dmáx 25 mm), mais difícil de densificar. Camada de ligação.', col: { agg: [0x6a645d, 0x7d766d, 0x55504a, 0x8a8278], mastic: 0x1c1a18 }, rMin: 0.0048, rMax: 0.0092 },
+  { id: 'sma', name: 'SMA 12,5 · CAP 60/85-E', family: 'asphalt', ...ASPH, sigC: 37300, Gmm: 2.480, Gsb: 2.700, Pb: 6.2, binder: { A: 10.20, VTS: -3.38, name: 'CAP 60/85-E (polímero)' }, Tdef: 165, blows: 50,
+    hint: 'Stone Matrix Asphalt: esqueleto pétreo com mástique rico em ligante modificado.', col: { agg: [0x6b6660, 0x5a5550, 0x7c766e], mastic: 0x161412 }, rMin: 0.0055, rMax: 0.0078 },
+  { id: 'ab', name: 'Asfalto-borracha · CAP-AB 8', family: 'asphalt', ...ASPH, sigC: 35520, Gmm: 2.420, Gsb: 2.640, Pb: 6.5, binder: { A: 9.60, VTS: -3.15, name: 'CAP-AB 8' }, Tdef: 175, blows: 75,
+    hint: 'Ligante com borracha de pneu: muito viscoso, exige temperatura alta.', col: { agg: [0x57524d, 0x67615a, 0x4a4540], mastic: 0x121110 }, rMin: 0.0045, rMax: 0.0078 },
+  { id: 'pmf', name: 'PMF a frio · emulsão RL-1C', family: 'cold', ...ASPH, VaRes: 0.045, sigC: 64000, Gmm: 2.400, Gsb: 2.640, Pb: 5.0, Tdef: 25, blows: 75,
+    hint: 'Pré-misturado a frio com emulsão. Compactado à temperatura ambiente; fica mais aberto.', col: { agg: [0x6e6860, 0x7f786f, 0x5f5952], mastic: 0x3a2f26 }, rMin: 0.0045, rMax: 0.0078 },
+  { id: 'lat', name: 'Solo laterítico argiloso (LG′)', family: 'soil', ...SOIL, sigC: 12000, Gs: 2.72, wot: 0.14, blows: 75,
+    hint: 'Solo tropical fino laterítico, comum em sub-bases no Brasil (MCT).', col: { agg: [0x9a4a2a, 0xa8573a, 0x8a3f24, 0xb3633f], mastic: 0x7a3a22 }, rMin: 0.0045, rMax: 0.0072 },
+  { id: 'ch', name: 'Argila de alta plasticidade (CH)', family: 'soil', ...SOIL, kw: 3.5, sigC: 15600, Gs: 2.70, wot: 0.24, blows: 75,
+    hint: 'Argila plástica: umidade ótima alta e massa específica seca baixa.', col: { agg: [0x6b5444, 0x5d4839, 0x7a6150], mastic: 0x4e3c30 }, rMin: 0.0045, rMax: 0.0072 },
+  { id: 'ml', name: 'Silte (ML)', family: 'soil', ...SOIL, sigC: 10800, Gs: 2.66, wot: 0.17, blows: 75,
+    hint: 'Solo siltoso de baixa plasticidade, sensível à umidade.', col: { agg: [0xa38f73, 0x948066, 0xb09c80], mastic: 0x857259 }, rMin: 0.0045, rMax: 0.0072 },
+  { id: 'sc', name: 'Areia argilosa (SC)', family: 'soil', ...SOIL, sigC: 10200, Gs: 2.65, wot: 0.11, blows: 75,
+    hint: 'Areia com finos argilosos; boa densificação.', col: { agg: [0xc2a06a, 0xb48f5a, 0xcfb07c, 0x9e7c4c], mastic: 0x9c7d52 }, rMin: 0.0045, rMax: 0.0072 },
+  { id: 'bgs', name: 'Brita graduada simples (BGS)', family: 'soil', ...SOIL, kw: 3.0, sigC: 16800, Gs: 2.75, wot: 0.055, blows: 75,
+    hint: 'Material granular de base. Umidade ótima baixa e alta massa específica.', col: { agg: [0x8c8c88, 0x7a7a76, 0x9d9c97, 0x6b6b67], mastic: 0x6f6d68 }, rMin: 0.005, rMax: 0.0085 },
+];
+
+function binderViscosity(binder, Tc) {
+  const TR = Tc * 1.8 + 32 + 459.67;
+  return Math.pow(10, Math.pow(10, binder.A + binder.VTS * Math.log10(TR))) / 1000; // Pa·s
+}
+function specimenMass(mat, cond) {
+  if (mat.family === 'soil') { // massa úmida para CP de 63,5 mm com Va = 5%
+    const w = cond.w; return AREA * 0.0635 * 0.95 * (1 + w) * mat.Gs * RHO_W / (1 + w * mat.Gs);
+  }
+  return 1.2;
+}
+function solidVolume(mat, cond) {
+  const m = specimenMass(mat, cond);
+  if (mat.family === 'soil') { const w = cond.w; return m * (1 + w * mat.Gs) / ((1 + w) * mat.Gs * RHO_W); }
+  return m / (mat.Gmm * RHO_W);
+}
+const airVoids = (mat, cond, H) => 1 - solidVolume(mat, cond) / (AREA * H);
+const heightAt = (mat, cond, Va) => solidVolume(mat, cond) / (AREA * (1 - Va));
+
+function stateFactors(mat, cond, T) {
+  let f = 1, vaRes = mat.VaRes;
+  if (mat.family === 'asphalt') f = Math.pow(binderViscosity(mat.binder, T) / 0.28, mat.alpha);
+  else if (mat.family === 'soil') {
+    const r = (mat.wot - cond.w) / mat.wot;
+    f = Math.exp(mat.kw * r);
+    vaRes = mat.VaRes + Math.max(0, -r) * mat.kwet;
+  }
+  return { f, vaRes };
+}
+
+/* Impacto: 2 GDL (soquete + pé), CP elasto-viscoplástico. Retorna recalque, histórico e ricochete. */
+function simulateBlow(mat, cond, H, T, v0, record) {
+  const { f, vaRes } = stateFactors(mat, cond, T);
+  const mh = HAM.m, mf = HAM.footMass;
+  const kHF = 3.0e8, eHF = 0.75, lnE = Math.log(eHF);
+  const cHF = 2 * (-lnE / Math.sqrt(Math.PI * Math.PI + lnE * lnE)) * Math.sqrt(kHF * mh * mf / (mh + mf));
+  const svol = solidVolume(mat, cond);
+  let vh = v0, vf = 0, dp = 0;
+  let k0 = mat.E0 * Math.pow(f, 0.3) * AREA / H;
+  let xf = mf * G / k0, xh = xf;
+  const dt = 1e-6, tMax = 0.03;
+  let t = 0, peakF = 0, peakHF = 0, Wp = 0, separated = false, tSep = 0, i = 0;
+  const samples = record ? [] : null;
+  while (t < tMax) {
+    const Hc = H - dp;
+    const Va = 1 - svol / (AREA * Hc);
+    const ratio = Math.max((mat.Va0 - vaRes) / Math.max(Va - vaRes, 1e-4), 1);
+    const Fy = mat.sigC * f * Math.exp(mat.beta * (mat.Va0 - Va)) * ratio * AREA;
+    const k = mat.E0 * Math.pow(f, 0.3) * ratio * AREA / Hc;
+    const cs = 0.7 * Math.sqrt(k * mf);
+    const g = xh - xf;
+    let Fhf = 0;
+    if (g > 0) { Fhf = kHF * g + cHF * (vh - vf); if (Fhf < 0) Fhf = 0; }
+    const de = xf - dp;
+    let Fs = 0;
+    if (de > 0) { Fs = k * de + cs * vf; if (Fs < 0) Fs = 0; }
+    const dpdot = mat.eps0 / f * Math.pow(Fs / Fy, mat.n) * Hc;
+    vh += (G - Fhf / mh) * dt;
+    vf += (G + Fhf / mf - Fs / mf) * dt;
+    xh += vh * dt; xf += vf * dt;
+    const ddp = Math.min(dpdot * dt, Math.max(de, 0));
+    dp += ddp; Wp += Fs * ddp;
+    if (Fs > peakF) peakF = Fs;
+    if (Fhf > peakHF) peakHF = Fhf;
+    if (!separated && g < 0 && vh < 0 && t > 1e-4) { separated = true; tSep = t; }
+    if (record && i % 25 === 0) samples.push([t, Fs, Fhf, xf, xh]);
+    i++; t += dt;
+    if (separated && t > tSep + 0.004) break;
+  }
+  return { dH: dp, peakF, peakHF, Wp, vReb: -vh, tContact: tSep || t, samples, gapEnd: xh - xf, Ek: 0.5 * mh * v0 * v0 };
+}
+const cool = (T, dt) => T_AMB + (T - T_AMB) * Math.exp(-dt / TAU_COOL);
+
+/* ======================= ESTADO / UI ======================= */
+const $ = id => document.getElementById(id);
+const fmt = (x, d = 1) => Number.isFinite(x) ? x.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }) : '–';
+const SPEEDS = [0.02, 0.05, 0.1, 0.25, 1, 2, 4, 8, 16];
+const matSel = $('mat');
+for (const m of MATERIALS) { const o = document.createElement('option'); o.value = m.id; o.textContent = m.name; matSel.appendChild(o); }
+
+let running = true;
+const S = {};
+function curMat() { return MATERIALS.find(m => m.id === matSel.value); }
+function blowsPerFace() { return +document.querySelector('input[name=blows]:checked').value; }
+function bpm() { return +$('bpm').value; }
+function speed() { return SPEEDS[+$('speed').value]; }
+
+function updateFieldUI() {
+  const m = curMat();
+  $('matHint').textContent = m.hint;
+  $('fTemp').hidden = m.family !== 'asphalt';
+  $('fMoist').hidden = m.family !== 'soil';
+  $('curveBox').hidden = m.family !== 'soil';
+  $('tempOut').textContent = $('temp').value + ' °C';
+  if (m.family === 'asphalt') {
+    const eta = binderViscosity(m.binder, +$('temp').value);
+    const ok = eta >= 0.25 && eta <= 0.31;
+    $('viscHint').textContent = `${m.binder.name}: η = ${fmt(eta, 2)} Pa·s ${ok ? '(faixa de compactação 0,28 ± 0,03)' : eta > 0.31 ? '(acima de 0,31 Pa·s: mistura fria)' : '(abaixo de 0,25 Pa·s: mistura quente)'}`;
+  }
+  $('moistOut').textContent = fmt(+$('moist').value, 1) + ' %';
+  if (m.family === 'soil') $('moistHint').textContent = `Umidade ótima de referência deste solo: ${fmt(m.wot * 100, 1)} %`;
+  $('bpmOut').textContent = bpm() + ' golpes/min';
+  const sp = speed(); $('speedOut').textContent = (sp < 1 ? fmt(sp, sp < 0.1 ? 2 : 2) : sp) + '×';
+  $('kDens').textContent = m.family === 'soil' ? 'ρd (seca)' : 'Gmb';
+  $('kTemp').textContent = m.family === 'soil' ? 'Grau de saturação' : 'Temperatura do CP';
+}
+matSel.addEventListener('change', () => {
+  const m = curMat();
+  if (m.family === 'asphalt') $('temp').value = m.Tdef;
+  if (m.family === 'soil') $('moist').value = (m.wot * 100).toFixed(1);
+  $('b' + m.blows).checked = true;
+  updateFieldUI(); resetSim();
+});
+['temp', 'moist'].forEach(id => $(id).addEventListener('input', updateFieldUI));
+['temp', 'moist'].forEach(id => $(id).addEventListener('change', resetSim));
+document.querySelectorAll('input[name=blows]').forEach(r => r.addEventListener('change', resetSim));
+$('bpm').addEventListener('input', updateFieldUI);
+$('speed').addEventListener('input', () => { updateFieldUI(); $('hudSpeed').textContent = $('speedOut').textContent; });
+$('btnRun').addEventListener('click', () => { running = !running; if (S.phase === 'done') { resetSim(); running = true; } $('btnRun').textContent = running ? 'Pausar' : 'Continuar'; });
+$('btnReset').addEventListener('click', () => { resetSim(); running = true; $('btnRun').textContent = 'Pausar'; });
+$('btnSkip').addEventListener('click', skipToEnd);
+$('cut').addEventListener('change', buildMold);
+
+/* ======================= CENA 3D ======================= */
+const canvas = $('view');
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true }); }
+catch (e) { $('err').style.display = 'block'; $('err').textContent = 'Este navegador não conseguiu iniciar o WebGL, necessário para a cena 3D.'; throw e; }
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(38, 1, 0.01, 20);
+
+// ambiente para reflexos metálicos
+(function env() {
+  const es = new THREE.Scene();
+  const geo = new THREE.SphereGeometry(5, 32, 16);
+  const cols = []; const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) { const y = pos.getY(i) / 5; const c = new THREE.Color().setHSL(0.58, 0.12, 0.25 + 0.55 * Math.max(0, y)); cols.push(c.r, c.g, c.b); }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+  es.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ side: THREE.BackSide, vertexColors: true })));
+  const panel = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.2), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  panel.position.set(0, 3, 2); panel.lookAt(0, 0, 0); es.add(panel);
+  const p2 = panel.clone(); p2.position.set(-3, 1.5, -2); p2.lookAt(0, 0, 0); es.add(p2);
+  const pm = new THREE.PMREMGenerator(renderer);
+  scene.environment = pm.fromScene(es, 0.03).texture;
+})();
+
+scene.add(new THREE.HemisphereLight(0xdfe8ef, 0x3a3530, 0.55));
+const sun = new THREE.DirectionalLight(0xffffff, 2.1);
+sun.position.set(0.7, 1.6, 0.9); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -0.7, right: 0.7, top: 0.9, bottom: -0.9, near: 0.1, far: 4 });
+sun.shadow.bias = -0.0004; scene.add(sun);
+const fill = new THREE.DirectionalLight(0xc9d8ff, 0.5); fill.position.set(-1, 0.6, -0.6); scene.add(fill);
+
+const M_STEEL = new THREE.MeshStandardMaterial({ color: 0xb9c0c6, metalness: 0.9, roughness: 0.28 });
+const M_STEEL_D = new THREE.MeshStandardMaterial({ color: 0x8b949b, metalness: 0.85, roughness: 0.4 });
+const M_HAMMER = new THREE.MeshStandardMaterial({ color: 0x9aa2a8, metalness: 0.9, roughness: 0.22 });
+const M_PAINT = new THREE.MeshStandardMaterial({ color: 0x2c4a63, metalness: 0.3, roughness: 0.55 });
+const M_WOOD = new THREE.MeshStandardMaterial({ color: 0x8b6a44, roughness: 0.85 });
+const M_FLOOR = new THREE.MeshStandardMaterial({ color: 0x7d8790, roughness: 0.95 });
+const M_HOT = new THREE.MeshStandardMaterial({ color: 0xff9a3c, emissive: 0xff6a00, emissiveIntensity: 0, transparent: true, opacity: 0 });
+const shadowAll = o => o.traverse(c => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
+
+// pedestal (bloco de madeira 200×200×460 mm com chapa de aço 305×305×25 mm)
+const PED_TOP = 0; // topo da chapa
+const floorY = -0.025 - 0.457;
+const floor = new THREE.Mesh(new THREE.CircleGeometry(2.2, 64), M_FLOOR); floor.rotation.x = -Math.PI / 2; floor.position.y = floorY; floor.receiveShadow = true; scene.add(floor);
+const wood = new THREE.Mesh(new THREE.BoxGeometry(0.203, 0.457, 0.203), M_WOOD); wood.position.y = -0.025 - 0.457 / 2; scene.add(wood);
+const cap = new THREE.Mesh(new THREE.BoxGeometry(0.305, 0.025, 0.305), M_STEEL_D); cap.position.y = -0.0125; scene.add(cap);
+// coluna e braço do mecanismo de elevação
+const column = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.05, 0.05), M_PAINT); column.position.set(-0.2, floorY + 0.525 + 0.36, 0); scene.add(column);
+const topBeam = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.04, 0.05), M_PAINT); scene.add(topBeam);
+const arm = new THREE.Group();
+const armBar = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.022, 0.03), M_PAINT); armBar.position.x = -0.075; arm.add(armBar);
+const armFork = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.012, 0.07), M_STEEL_D); armFork.position.x = 0.012; arm.add(armFork);
+arm.position.x = -0.054;
+scene.add(arm); shadowAll(arm);
+
+const BASE_T = 0.012;
+const Y0 = PED_TOP + BASE_T; // fundo do CP
+const assembly = new THREE.Group(); scene.add(assembly);
+const flipGroup = new THREE.Group(); assembly.add(flipGroup);
+const basePlate = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, BASE_T, 48), M_STEEL_D); basePlate.position.y = BASE_T / 2; assembly.add(basePlate);
+let moldGroup = null;
+const R_IN = HAM.D / 2, R_OUT = 0.0635;
+function buildMold() {
+  if (moldGroup) { flipGroup.remove(moldGroup); moldGroup.traverse(c => c.geometry && c.geometry.dispose()); }
+  moldGroup = new THREE.Group();
+  const cut = $('cut').checked;
+  const th0 = cut ? Math.PI * 0.25 : 0, thL = cut ? Math.PI * 1.5 : Math.PI * 2;
+  const ring = (rIn, rOut, h, y, mat) => {
+    const shape = new THREE.Group();
+    const outer = new THREE.Mesh(new THREE.CylinderGeometry(rOut, rOut, h, 64, 1, true, th0, thL), mat);
+    const inner = new THREE.Mesh(new THREE.CylinderGeometry(rIn, rIn, h, 64, 1, true, th0, thL), mat.clone()); inner.material.side = THREE.BackSide;
+    const top = new THREE.Mesh(new THREE.RingGeometry(rIn, rOut, 64, 1, th0 - Math.PI / 2, thL), mat); top.rotation.x = -Math.PI / 2; top.position.y = h / 2;
+    top.material = mat.clone(); top.material.side = THREE.DoubleSide;
+    const bot = top.clone(); bot.position.y = -h / 2;
+    shape.add(outer, inner, top, bot);
+    if (cut) for (const a of [th0, th0 + thL]) {
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(rOut - rIn, h), mat.clone()); face.material.side = THREE.DoubleSide;
+      const rm = (rIn + rOut) / 2; face.position.set(Math.sin(a) * rm, 0, Math.cos(a) * rm); face.rotation.y = a - Math.PI / 2; shape.add(face);
+    }
+    shape.position.y = y; return shape;
+  };
+  moldGroup.add(ring(R_IN, R_OUT, MOLD_H, Y0 + MOLD_H / 2, M_STEEL));
+  moldGroup.add(ring(R_IN, R_OUT - 0.002, COLLAR_H, Y0 + MOLD_H + COLLAR_H / 2 + 0.001, M_STEEL_D));
+  shadowAll(moldGroup);
+  flipGroup.add(moldGroup);
+  if (S.mat) buildSpecimenMesh();
+}
+
+// massa do CP (mástique) e partículas
+let mastic = null, mesh = null, masticFaces = [];
+function buildSpecimenMesh() {
+  if (mastic) { flipGroup.remove(mastic); mastic.traverse(c => c.geometry && c.geometry.dispose()); }
+  const cut = $('cut').checked;
+  const th0 = cut ? Math.PI * 0.25 : 0, thL = cut ? Math.PI * 1.5 : Math.PI * 2;
+  const col = new THREE.Color(S.mat.col.mastic);
+  const mm = new THREE.MeshStandardMaterial({ color: col, roughness: S.mat.family === 'soil' ? 0.95 : 0.55, metalness: 0 });
+  mastic = new THREE.Group();
+  const side = new THREE.Mesh(new THREE.CylinderGeometry(R_IN - 0.0004, R_IN - 0.0004, 1, 64, 1, false, th0, thL), mm);
+  side.position.y = 0.5; mastic.add(side);
+  masticFaces = [];
+  if (cut) for (const a of [th0, th0 + thL]) {
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(R_IN, 1), new THREE.MeshStandardMaterial({ color: col.clone().multiplyScalar(0.8), roughness: 0.9, side: THREE.DoubleSide, transparent: true, opacity: 0.35 }));
+    face.position.set(Math.sin(a) * R_IN / 2, 0.5, Math.cos(a) * R_IN / 2); face.rotation.y = a - Math.PI / 2; mastic.add(face); masticFaces.push(face);
+  }
+  mastic.visible = false; shadowAll(mastic);
+  flipGroup.add(mastic);
+}
+
+// pé de compactação + haste + flange + soquete
+const FOOT_T = 0.012, FLANGE_OFF = 0.11, FLANGE_T = 0.012, HAMMER_H = 0.076, ROD_LEN = 0.78;
+const FLANGE_TOP = FOOT_T + FLANGE_OFF + FLANGE_T; // relativo ao fundo do pé
+const footG = new THREE.Group(); scene.add(footG);
+{
+  const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.0492, 0.0492, FOOT_T, 48), M_STEEL); foot.position.y = FOOT_T / 2; footG.add(foot);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.016, FLANGE_OFF, 24), M_STEEL); neck.position.y = FOOT_T + FLANGE_OFF / 2; footG.add(neck);
+  const flange = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, FLANGE_T, 48), M_STEEL_D); flange.position.y = FOOT_T + FLANGE_OFF + FLANGE_T / 2; footG.add(flange);
+  const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, ROD_LEN, 16), M_STEEL); rod.position.y = FLANGE_TOP + ROD_LEN / 2; footG.add(rod);
+  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.05, 24), M_PAINT); handle.position.y = FLANGE_TOP + ROD_LEN + 0.02; footG.add(handle);
+  shadowAll(footG);
+}
+const hammerMesh = new THREE.Group(); scene.add(hammerMesh);
+{
+  const prof = [[0.0085, 0], [0.049, 0], [0.05, 0.004], [0.05, HAMMER_H - 0.004], [0.049, HAMMER_H], [0.0085, HAMMER_H]].map(p => new THREE.Vector2(p[0], p[1]));
+  const body = new THREE.Mesh(new THREE.LatheGeometry(prof, 64), M_HAMMER); hammerMesh.add(body);
+  const groove = new THREE.Mesh(new THREE.TorusGeometry(0.0502, 0.0016, 8, 64), M_STEEL_D); groove.rotation.x = Math.PI / 2; groove.position.y = HAMMER_H * 0.7; hammerMesh.add(groove);
+  shadowAll(hammerMesh);
+}
+const flash = new THREE.Mesh(new THREE.RingGeometry(0.05, 0.06, 48), new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0, side: THREE.DoubleSide }));
+flash.rotation.x = -Math.PI / 2; scene.add(flash);
+
+// partículas (instanced)
+const MAX_P = 420;
+const sphereGeo = new THREE.IcosahedronGeometry(1, 2);
+const pMat = new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0.0 });
+const particles = new THREE.InstancedMesh(sphereGeo, pMat, MAX_P);
+particles.castShadow = true; particles.receiveShadow = true; particles.count = 0;
+particles.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+flipGroup.add(particles);
+
+/* ======================= FÍSICA (cannon-es) ======================= */
+const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -G, 0) });
+world.broadphase = new CANNON.SAPBroadphase(world);
+world.allowSleep = true;
+world.defaultContactMaterial.friction = 0.45;
+world.defaultContactMaterial.restitution = 0.08;
+world.solver.iterations = 8;
+const pourBodies = [];
+let wallBodies = [];
+function buildPourContainer() {
+  for (const b of wallBodies) world.removeBody(b);
+  wallBodies = [];
+  const floorB = new CANNON.Body({ mass: 0, shape: new CANNON.Plane() });
+  floorB.quaternion.setFromEuler(-Math.PI / 2, 0, 0); floorB.position.set(0, Y0, 0);
+  world.addBody(floorB); wallBodies.push(floorB);
+  const N = 28, t = 0.006, hh = 0.12;
+  for (let i = 0; i < N; i++) {
+    const a = i / N * Math.PI * 2;
+    const seg = 2 * Math.PI * (R_IN + t) / N * 0.62;
+    const b = new CANNON.Body({ mass: 0, shape: new CANNON.Box(new CANNON.Vec3(seg, hh, t)) });
+    b.position.set(Math.cos(a) * (R_IN + t), Y0 + hh, Math.sin(a) * (R_IN + t));
+    b.quaternion.setFromEuler(0, -a - Math.PI / 2, 0);
+    world.addBody(b); wallBodies.push(b);
+  }
+}
+const hammerBody = new CANNON.Body({ mass: HAM.m, shape: new CANNON.Cylinder(0.05, 0.05, HAMMER_H, 16), linearDamping: 0, angularDamping: 1 });
+hammerBody.linearFactor.set(0, 1, 0); hammerBody.angularFactor.set(0, 0, 0);
+hammerBody.collisionFilterGroup = 2; hammerBody.collisionFilterMask = 0; hammerBody.allowSleep = false;
+world.addBody(hammerBody);
+const ROD_FRICTION = 0.4; // N
+world.addEventListener('preStep', () => {
+  const v = hammerBody.velocity.y;
+  if (hammerBody.type === CANNON.Body.DYNAMIC && Math.abs(v) > 1e-3) hammerBody.force.y += -Math.sign(v) * ROD_FRICTION;
+});
+
+/* ======================= SIMULAÇÃO ======================= */
+const rnd = (a, b) => a + Math.random() * (b - a);
+function resetSim() {
+  const mat = curMat();
+  const cond = { T: mat.family === 'asphalt' ? +$('temp').value : T_AMB, w: +$('moist').value / 100 };
+  Object.assign(S, {
+    mat, cond, nPer: blowsPerFace(), H: heightAt(mat, cond, mat.Va0), T: cond.T,
+    blow: 0, face: 0, phase: 'pour', tSim: 0, phaseT: 0, history: [], last: null, impact: null, Ecum: 0,
+    pList: [], spawned: 0, footY: 0.3, footFace: 0, nextRelease: 0, liftStart: 0, liftFrom: 0, flipAng: 0, flipStage: 0, secondary: 0
+  });
+  // partículas: número para encher a altura solta com ~50% de esferas
+  for (const b of pourBodies) world.removeBody(b);
+  pourBodies.length = 0;
+  buildPourContainer();
+  const vol = AREA * S.H * 0.5;
+  const rm = (mat.rMin + mat.rMax) / 2;
+  const meanV = 4 / 3 * Math.PI * (rm ** 3) * 1.15;
+  const N = Math.min(MAX_P, Math.round(vol / meanV));
+  const palette = mat.col.agg.map(c => new THREE.Color(c));
+  for (let i = 0; i < N; i++) {
+    const r = rnd(mat.rMin, mat.rMax) * (Math.random() < 0.15 ? 0.75 : 1);
+    S.pList.push({ r, x: 0, y: 0, z: 0, s: 0, body: null, color: palette[i % palette.length].clone().multiplyScalar(rnd(0.85, 1.12)) });
+  }
+  particles.count = N;
+  for (let i = 0; i < N; i++) { particles.setColorAt(i, S.pList[i].color); hideParticle(i); }
+  particles.instanceColor.needsUpdate = true;
+  particles.instanceMatrix.needsUpdate = true;
+  hammerBody.type = CANNON.Body.KINEMATIC; hammerBody.velocity.set(0, 0, 0);
+  hammerBody.position.y = S.footY + FLANGE_TOP + HAMMER_H / 2;
+  flipGroup.rotation.set(0, 0, 0); flipGroup.position.set(0, 0, 0);
+  buildSpecimenMesh();
+  mastic.visible = false;
+  pMat.roughness = mat.family === 'soil' ? 0.95 : 0.45;
+  $('btnRun').textContent = 'Pausar';
+  updateFieldUI();
+  renderResults(); drawCharts();
+  if (curveFor !== mat.id + ':' + S.nPer) curveData = null;
+  drawCurve();
+}
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3();
+function hideParticle(i) { _m.makeScale(0, 0, 0); particles.setMatrixAt(i, _m); }
+function setParticle(i, x, y, z, r) { _m.compose(_p.set(x, y, z), _q.identity(), _s.set(r, r, r)); particles.setMatrixAt(i, _m); }
+
+function stepPour(dt) {
+  // despeja ~40 partículas por 0,06 s
+  const rate = 650;
+  const want = Math.min(S.pList.length, Math.floor(S.phaseT * rate));
+  while (S.spawned < want) {
+    const p = S.pList[S.spawned];
+    const ang = Math.random() * Math.PI * 2, rr = Math.sqrt(Math.random()) * (R_IN - p.r - 0.002);
+    const b = new CANNON.Body({ mass: 4 / 3 * Math.PI * p.r ** 3 * 2600, shape: new CANNON.Sphere(p.r), linearDamping: 0.05, angularDamping: 0.3 });
+    b.position.set(Math.cos(ang) * rr, Y0 + 0.17 + rnd(0, 0.04), Math.sin(ang) * rr);
+    b.velocity.set(0, -0.6, 0);
+    b.sleepSpeedLimit = 0.02; b.sleepTimeLimit = 0.3;
+    world.addBody(b); p.body = b; pourBodies.push(b); S.spawned++;
+  }
+  const allIn = S.spawned >= S.pList.length;
+  let moving = 0;
+  for (const p of S.pList) if (p.body) {
+    const b = p.body;
+    // mantém dentro do molde (segurança contra túnel)
+    const rr = Math.hypot(b.position.x, b.position.z), lim = R_IN - p.r;
+    if (rr > lim) { b.position.x *= lim / rr; b.position.z *= lim / rr; }
+    if (b.position.y < Y0 + p.r) { b.position.y = Y0 + p.r; if (b.velocity.y < 0) b.velocity.y = 0; }
+    if (b.velocity.lengthSquared() > 0.0016) moving++;
+  }
+  if (allIn && (moving < 3 && S.phaseT > 0.6 || S.phaseT > 4)) finishPour();
+}
+function finishPour() {
+  // posição normalizada s ∈ [0,1] no CP solto
+  const tops = S.pList.filter(p => p.body).map(p => p.body.position.y + p.r - Y0).sort((a, b) => a - b);
+  const Hbed = tops.length ? tops[Math.floor(tops.length * 0.92)] : S.H;
+  for (const p of S.pList) {
+    if (p.body) { p.x = p.body.position.x; p.z = p.body.position.z; p.s = Math.min(1, (p.body.position.y - Y0) / Hbed); world.removeBody(p.body); p.body = null; }
+    else { const a = Math.random() * 6.283, rr = Math.sqrt(Math.random()) * (R_IN - p.r); p.x = Math.cos(a) * rr; p.z = Math.sin(a) * rr; p.s = Math.random(); }
+  }
+  pourBodies.length = 0;
+  mastic.visible = true;
+  setPhase('lower');
+}
+function setPhase(ph) { S.phase = ph; S.phaseT = 0; }
+
+const period = () => 60 / bpm();
+const flangeTopY = () => S.footY + FLANGE_TOP;
+function specimenTop() { return Y0 + S.H; }
+
+function releaseHammer() {
+  hammerBody.type = CANNON.Body.DYNAMIC;
+  hammerBody.position.y = flangeTopY() + HAM.h + HAMMER_H / 2;
+  hammerBody.velocity.set(0, 0, 0);
+  setPhase('fall');
+}
+function doImpact(v, primary) {
+  const Hb = S.H;
+  const r = simulateBlow(S.mat, S.cond, S.H, S.T, v, true);
+  S.H -= r.dH;
+  S.Ecum += r.Ek;
+  S.impact = { r, Hb, t: 0, primary };
+  hammerBody.type = CANNON.Body.KINEMATIC; hammerBody.velocity.set(0, 0, 0);
+  if (primary) {
+    S.blow++;
+    S.last = { v, ...r };
+    S.history.push({ n: S.blow, Va: airVoids(S.mat, S.cond, S.H), H: S.H, T: S.T });
+  } else if (S.last) {
+    S.last.dH += r.dH;
+    const h = S.history[S.history.length - 1]; if (h) { h.H = S.H; h.Va = airVoids(S.mat, S.cond, S.H); }
+  }
+  flash.material.opacity = Math.min(1, r.peakF / 20000);
+  setPhase('impact');
+}
+function afterImpact() {
+  const r = S.impact.r;
+  const v = r.vReb;
+  hammerBody.type = CANNON.Body.DYNAMIC;
+  hammerBody.position.y = flangeTopY() + Math.max(0, -r.gapEnd) + HAMMER_H / 2;
+  if (v > 0.12) { hammerBody.velocity.set(0, v, 0); setPhase('rebound'); }
+  else settle();
+  S.impact = null;
+}
+function settle() {
+  hammerBody.type = CANNON.Body.KINEMATIC; hammerBody.velocity.set(0, 0, 0);
+  hammerBody.position.y = flangeTopY() + HAMMER_H / 2;
+  if (S.blow >= S.nPer * (S.face + 1)) {
+    if (S.face === 0) { setPhase('flip'); return; }
+    setPhase('done'); renderResults(); drawCurveMarker(); $('btnRun').textContent = 'Repetir ensaio'; return;
+  }
+  S.liftStart = S.tSim; S.liftFrom = 0;
+  S.nextRelease = Math.max(S.nextRelease + period(), S.tSim + 0.22);
+  setPhase('lift');
+}
+
+function step(dt) {
+  S.tSim += dt; S.phaseT += dt;
+  if (S.mat.family === 'asphalt' && S.phase !== 'pour') S.T = cool(S.T, dt);
+  switch (S.phase) {
+    case 'pour':
+      hammerBody.position.y = flangeTopY() + HAMMER_H / 2;
+      stepPour(dt); if (S.phase === 'pour') world.step(dt); break;
+    case 'lower': {
+      const target = specimenTop();
+      S.footY = Math.max(target, S.footY - dt * 0.35);
+      if (S.footY <= target + 1e-6) { S.footY = target; S.nextRelease = S.tSim + 0.9; S.liftStart = S.tSim; setPhase('lift'); }
+      hammerBody.position.y = flangeTopY() + HAMMER_H / 2;
+      break;
+    }
+    case 'lift': {
+      S.footY = specimenTop();
+      const tot = Math.max(S.nextRelease - S.liftStart, 1e-3);
+      const u = Math.min(1, (S.tSim - S.liftStart) / tot);
+      const e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+      hammerBody.position.y = flangeTopY() + HAM.h * e + HAMMER_H / 2;
+      if (u >= 1) releaseHammer();
+      break;
+    }
+    case 'fall': case 'rebound': {
+      world.step(dt);
+      const bottom = hammerBody.position.y - HAMMER_H / 2;
+      if (bottom <= flangeTopY() && hammerBody.velocity.y < 0) {
+        const v = -hammerBody.velocity.y;
+        if (S.phase === 'fall') doImpact(v, true);
+        else if (v > 0.35) doImpact(v, false);
+        else settle();
+      }
+      break;
+    }
+    case 'impact': {
+      const I = S.impact; I.t += dt;
+      const smp = I.r.samples, tEnd = smp[smp.length - 1][0];
+      if (I.t >= tEnd) { S.footY = specimenTop(); afterImpact(); }
+      break;
+    }
+    case 'flip': {
+      // 0: sobe o pé  1: gira o molde  2: desce o pé
+      const T1 = 0.6, T2 = 1.4, T3 = 0.6;
+      const t = S.phaseT;
+      if (t < T1) { S.footY = specimenTop() + 0.16 * smooth(t / T1); }
+      else if (t < T1 + T2) {
+        if (!S.flipCooled && S.mat.family === 'asphalt') { S.T = cool(S.T, FLIP_COOL_S); }
+        S.flipCooled = true;
+        const u = smooth((t - T1) / T2);
+        // gira 180° em torno do centro do CP, erguendo o molde no meio do giro
+        const cy = Y0 + S.H / 2, a = u * Math.PI;
+        flipGroup.rotation.z = a;
+        flipGroup.position.x = cy * Math.sin(a);
+        flipGroup.position.y = cy - cy * Math.cos(a) + Math.sin(a) * 0.09;
+        S.flipAng = u;
+      } else if (t < T1 + T2 + T3) {
+        if (S.footFace === 0) { S.footFace = 1; flipGroup.rotation.z = 0; flipGroup.position.set(0, 0, 0); for (const p of S.pList) { p.x = -p.x; p.s = 1 - p.s; } }
+        S.footY = specimenTop() + 0.16 * (1 - smooth((t - T1 - T2) / T3));
+      } else {
+        S.face = 1; S.footY = specimenTop(); S.flipCooled = false;
+        S.liftStart = S.tSim; S.nextRelease = S.tSim + 0.8; setPhase('lift');
+      }
+      hammerBody.position.y = flangeTopY() + HAMMER_H / 2;
+      break;
+    }
+  }
+}
+const smooth = u => u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u);
+
+function skipToEnd() {
+  if (S.phase === 'done') return;
+  if (S.phase === 'pour') finishPour();
+  if (S.phase === 'impact') afterImpact();
+  const v0 = Math.sqrt(2 * (G - ROD_FRICTION / HAM.m) * HAM.h);
+  const total = 2 * S.nPer;
+  if (S.flipAng || S.phase === 'flip') { flipGroup.rotation.z = 0; flipGroup.position.set(0, 0, 0); if (S.footFace === 0) { S.footFace = 1; for (const p of S.pList) { p.x = -p.x; p.s = 1 - p.s; } } }
+  while (S.blow < total) {
+    if (S.blow === S.nPer && S.face === 0) {
+      S.face = 1; if (S.mat.family === 'asphalt') S.T = cool(S.T, FLIP_COOL_S + 2.6);
+      if (S.footFace === 0) { S.footFace = 1; for (const p of S.pList) { p.x = -p.x; p.s = 1 - p.s; } }
+    }
+    const rec = S.blow === total - 1;
+    const r = simulateBlow(S.mat, S.cond, S.H, S.T, v0, rec);
+    S.H -= r.dH; S.Ecum += r.Ek; S.blow++;
+    S.history.push({ n: S.blow, Va: airVoids(S.mat, S.cond, S.H), H: S.H, T: S.T });
+    if (rec) S.last = { v: v0, ...r };
+    if (S.mat.family === 'asphalt') S.T = cool(S.T, period());
+  }
+  S.face = 1; S.footY = specimenTop();
+  hammerBody.type = CANNON.Body.KINEMATIC; hammerBody.position.y = flangeTopY() + HAMMER_H / 2;
+  setPhase('done'); renderResults(); drawCharts(); drawCurveMarker(); $('btnRun').textContent = 'Repetir ensaio';
+}
+
+/* ======================= RENDER ======================= */
+function syncScene() {
+  let topY = specimenTop(), footBottom = S.footY, hamBottom = hammerBody.position.y - HAMMER_H / 2;
+  if (S.phase === 'impact' && S.impact) {
+    const I = S.impact, smp = I.r.samples;
+    let k = Math.min(smp.length - 1, Math.floor(I.t / (smp[1][0] - smp[0][0] || 2.5e-5)));
+    const [ , , , xf, xh] = smp[k];
+    footBottom = Y0 + I.Hb - xf;
+    topY = Math.min(Y0 + I.Hb, Math.max(Y0 + S.H - 0.002, footBottom));
+    hamBottom = footBottom + FLANGE_TOP - (xh - xf);
+  }
+  if (S.phase !== 'pour') { if (S.phase === 'flip' || S.phase === 'lower') topY = specimenTop(); }
+  footG.position.y = footBottom;
+  hammerMesh.position.y = hamBottom;
+  // braço de elevação: acompanha o soquete na subida; depois desce até ele
+  const armTarget = hamBottom - 0.008;
+  if (S.phase === 'lift' || S.phase === 'lower' || S.phase === 'pour' || S.phase === 'done' || S.phase === 'flip') arm.position.y = armTarget;
+  else arm.position.y = Math.max(armTarget, arm.position.y - 0.03);
+  topBeam.position.set(-0.14, flangeTopY() + HAM.h + HAMMER_H + 0.12, 0);
+  column.position.y = floorY + 1.05 / 2 + 0.0;
+  column.scale.y = Math.max(0.5, (topBeam.position.y - floorY) / 1.05);
+  column.position.y = floorY + 1.05 * column.scale.y / 2;
+  // CP
+  const Hd = topY - Y0;
+  const H0 = heightAt(S.mat, S.cond, S.mat.Va0);
+  if (mastic) {
+    mastic.scale.y = Hd; mastic.position.y = Y0;
+    mastic.visible = S.phase !== 'pour';
+    // durante a compactação o mástique fica um pouco translúcido no corte
+  }
+  if (S.phase === 'pour') {
+    for (let i = 0; i < S.pList.length; i++) {
+      const p = S.pList[i];
+      if (p.body) setParticle(i, p.body.position.x, p.body.position.y, p.body.position.z, p.r); else hideParticle(i);
+    }
+  } else {
+    for (let i = 0; i < S.pList.length; i++) {
+      const p = S.pList[i];
+      let y = Y0 + p.s * Hd;
+      y = Math.min(Math.max(y, Y0 + p.r * 0.6), Y0 + Hd - p.r * 0.55);
+      setParticle(i, p.x, y, p.z, p.r);
+    }
+  }
+  particles.instanceMatrix.needsUpdate = true;
+  flash.position.y = footBottom + 0.002;
+  flash.scale.setScalar(1 + (1 - flash.material.opacity) * 0.4);
+  flash.material.opacity *= 0.9;
+  // HUD
+  const total = 2 * S.nPer;
+  $('hudBlow').textContent = `Golpe ${S.blow} / ${total}`;
+  const faceTxt = `Face ${Math.min(2, S.face + 1)}`;
+  const ph = { pour: 'Despejando a mistura no molde', lower: 'Posicionando o pé de compactação', lift: `${faceTxt} · elevando o soquete`, fall: `${faceTxt} · queda livre`, impact: `${faceTxt} · impacto`, rebound: `${faceTxt} · ricochete`, flip: 'Invertendo o molde', done: 'Ensaio concluído' }[S.phase];
+  $('hudPhase').textContent = ph + (running ? '' : ' (pausado)');
+}
+
+function updateReadouts() {
+  const m = S.mat, H = S.H, Va = airVoids(m, S.cond, H);
+  $('rH').innerHTML = `${fmt(H * 1000, 1)}<small>mm</small>`;
+  $('rVa').innerHTML = `${fmt(Va * 100, 2)}<small>%</small>`;
+  if (m.family === 'soil') {
+    const w = S.cond.w, rhod = m.Gs * (1 - Va) / (1 + w * m.Gs);
+    const e = m.Gs / rhod - 1, Sr = w * m.Gs / e;
+    $('rDens').innerHTML = `${fmt(rhod, 3)}<small>g/cm³</small>`;
+    $('rT').innerHTML = `${fmt(Sr * 100, 1)}<small>%</small>`;
+  } else {
+    $('rDens').innerHTML = `${fmt(m.Gmm * (1 - Va), 3)}<small></small>`;
+    $('rT').innerHTML = `${fmt(S.T, 1)}<small>°C</small>`;
+  }
+  const L = S.last;
+  $('rV').innerHTML = L ? `${fmt(L.v, 2)}<small>m/s</small>` : '–';
+  $('rF').innerHTML = L ? `${fmt(L.peakF / 1000, 1)}<small>kN</small>` : '–';
+  $('rTc').innerHTML = L ? `${fmt(L.tContact * 1000, 2)}<small>ms</small>` : '–';
+  $('rdH').innerHTML = L ? `${fmt(L.dH * 1000, 2)}<small>mm</small>` : '–';
+  $('rReb').innerHTML = L ? `${fmt(Math.max(0, L.vReb), 2)}<small>m/s</small>` : '–';
+  const vol = AREA * H;
+  $('rE').innerHTML = `${fmt(S.Ecum / vol / 1e6, 2)}<small>MJ/m³</small>`;
+}
+
+/* ======================= GRÁFICOS ======================= */
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function prepCanvas(c) {
+  const r = c.getBoundingClientRect(), d = Math.min(devicePixelRatio, 2);
+  if (c.width !== Math.round(r.width * d) || c.height !== Math.round(r.height * d)) { c.width = Math.round(r.width * d); c.height = Math.round(r.height * d); }
+  const g = c.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, r.width, r.height);
+  return { g, W: r.width, H: r.height };
+}
+function niceTicks(a, b, n = 5) {
+  const span = b - a || 1, raw = span / n, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const st = [1, 2, 2.5, 5, 10].map(s => s * mag).find(s => span / s <= n) || raw;
+  const out = []; for (let v = Math.ceil(a / st) * st; v <= b + st * 1e-6; v += st) out.push(+v.toFixed(10)); return { ticks: out, step: st };
+}
+function axes(g, W, H, x0, x1, y0, y1, xl, yl, pad) {
+  const ink = css('--muted'), line = css('--line');
+  const X = v => pad.l + (v - x0) / (x1 - x0) * (W - pad.l - pad.r);
+  const Y = v => H - pad.b - (v - y0) / (y1 - y0) * (H - pad.t - pad.b);
+  g.font = '11px "IBM Plex Mono", monospace'; g.fillStyle = ink; g.strokeStyle = line; g.lineWidth = 1;
+  const yt = niceTicks(y0, y1, 5).ticks, xt = niceTicks(x0, x1, 6).ticks;
+  g.textAlign = 'right'; g.textBaseline = 'middle';
+  for (const v of yt) { const y = Math.round(Y(v)) + 0.5; g.beginPath(); g.moveTo(pad.l, y); g.lineTo(W - pad.r, y); g.stroke(); g.fillText(v.toLocaleString('pt-BR'), pad.l - 6, y); }
+  g.textAlign = 'center'; g.textBaseline = 'top';
+  for (const v of xt) g.fillText(v.toLocaleString('pt-BR'), X(v), H - pad.b + 5);
+  g.fillText(xl, pad.l + (W - pad.l - pad.r) / 2, H - 14);
+  g.save(); g.translate(11, pad.t + (H - pad.t - pad.b) / 2); g.rotate(-Math.PI / 2); g.textBaseline = 'middle'; g.fillText(yl, 0, 0); g.restore();
+  return { X, Y };
+}
+function line(g, pts, X, Y, color, w = 2, dash) {
+  if (!pts.length) return; g.strokeStyle = color; g.lineWidth = w; g.setLineDash(dash || []); g.lineJoin = 'round';
+  g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(X(x), Y(y)) : g.moveTo(X(x), Y(y))); g.stroke(); g.setLineDash([]);
+}
+function drawCharts() {
+  if (!S.mat) return;
+  // Va x golpes
+  { const { g, W, H } = prepCanvas($('chVa'));
+    const total = 2 * S.nPer, Va0 = S.mat.Va0 * 100;
+    const pts = [[0, Va0], ...S.history.map(h => [h.n, h.Va * 100])];
+    const yMax = Math.ceil(Va0 / 5) * 5;
+    const pad = { l: 44, r: 12, t: 10, b: 36 };
+    const { X, Y } = axes(g, W, H, 0, total, 0, yMax, 'número do golpe', 'Va (%)', pad);
+    if (S.mat.family !== 'soil') { g.fillStyle = css('--ok'); g.globalAlpha = 0.1; g.fillRect(pad.l, Y(5), W - pad.l - pad.r, Y(3) - Y(5)); g.globalAlpha = 1;
+      g.fillStyle = css('--ok'); g.font = '11px "IBM Plex Sans", sans-serif'; g.textAlign = 'right'; g.textBaseline = 'bottom'; g.fillText('faixa 3–5%', W - pad.r - 4, Y(5) - 2); }
+    g.strokeStyle = css('--muted'); g.setLineDash([4, 4]); g.beginPath(); g.moveTo(X(S.nPer), pad.t); g.lineTo(X(S.nPer), H - pad.b); g.stroke(); g.setLineDash([]);
+    line(g, pts, X, Y, css('--accent'), 2.2);
+    if (pts.length > 1) { const [lx, ly] = pts[pts.length - 1]; g.fillStyle = css('--accent'); g.beginPath(); g.arc(X(lx), Y(ly), 4, 0, 7); g.fill();
+      g.fillStyle = css('--ink'); g.font = '12px "IBM Plex Mono", monospace'; g.textAlign = lx > total * 0.8 ? 'right' : 'left'; g.textBaseline = 'bottom'; g.fillText(fmt(ly, 2) + '%', X(lx) + (lx > total * 0.8 ? -6 : 6), Y(ly) - 4); }
+  }
+  // pulso
+  { const { g, W, H } = prepCanvas($('chF'));
+    const L = S.last, pad = { l: 44, r: 12, t: 10, b: 36 };
+    if (!L || !L.samples) { axes(g, W, H, 0, 5, 0, 20, 'tempo (ms)', 'força (kN)', pad); return; }
+    const smp = L.samples, tMax = Math.min(smp[smp.length - 1][0] * 1000, Math.max(3, L.tContact * 1000 * 1.6));
+    const fMax = Math.max(L.peakF, L.peakHF) / 1000;
+    const yMax = niceTicks(0, fMax * 1.1, 5).ticks.slice(-1)[0] < fMax ? fMax * 1.2 : niceTicks(0, fMax * 1.1, 5).ticks.slice(-1)[0];
+    const { X, Y } = axes(g, W, H, 0, tMax, 0, Math.max(yMax, 1), 'tempo (ms)', 'força (kN)', pad);
+    const sub = smp.filter(s => s[0] * 1000 <= tMax);
+    line(g, sub.map(s => [s[0] * 1000, s[2] / 1000]), X, Y, css('--steel'), 1.6);
+    line(g, sub.map(s => [s[0] * 1000, s[1] / 1000]), X, Y, css('--accent'), 2.2);
+    let ip = 0; sub.forEach((s, i) => { if (s[1] > sub[ip][1]) ip = i; });
+    g.fillStyle = css('--accent'); g.beginPath(); g.arc(X(sub[ip][0] * 1000), Y(sub[ip][1] / 1000), 4, 0, 7); g.fill();
+    g.fillStyle = css('--ink'); g.font = '12px "IBM Plex Mono", monospace'; g.textAlign = 'left'; g.textBaseline = 'bottom';
+    g.fillText(fmt(sub[ip][1] / 1000, 1) + ' kN', X(sub[ip][0] * 1000) + 7, Y(sub[ip][1] / 1000) - 2);
+  }
+}
+
+/* curva de compactação (solos) */
+let curveData = null, curveFor = '';
+function runFull(mat, cond, nPer) {
+  let H = heightAt(mat, cond, mat.Va0);
+  const v0 = Math.sqrt(2 * (G - ROD_FRICTION / HAM.m) * HAM.h);
+  for (let i = 0; i < 2 * nPer; i++) H -= simulateBlow(mat, cond, H, T_AMB, v0, false).dH;
+  const Va = airVoids(mat, cond, H);
+  return mat.Gs * (1 - Va) / (1 + cond.w * mat.Gs);
+}
+$('btnCurve').addEventListener('click', async () => {
+  const m = curMat(); if (m.family !== 'soil') return;
+  const nPer = blowsPerFace();
+  const ws = []; for (let k = -6; k <= 6; k++) ws.push(m.wot * (1 + k * 0.07));
+  curveData = { pts: [], m }; curveFor = m.id + ':' + nPer;
+  $('btnCurve').disabled = true;
+  for (const w of ws) {
+    $('btnCurve').textContent = `Calculando ${curveData.pts.length + 1}/${ws.length}…`;
+    await new Promise(r => setTimeout(r, 0));
+    curveData.pts.push([w * 100, runFull(m, { w }, nPer)]);
+    drawCurve();
+  }
+  $('btnCurve').disabled = false; $('btnCurve').textContent = 'Recalcular curva';
+});
+function drawCurve() {
+  const box = $('chCurve'); if ($('curveBox').hidden) return;
+  const { g, W, H } = prepCanvas(box);
+  const m = curMat(), pad = { l: 50, r: 12, t: 10, b: 36 };
+  const wmin = m.wot * 100 * 0.55, wmax = m.wot * 100 * 1.45;
+  let ymin = 1.2, ymax = 2.4;
+  if (curveData && curveData.pts.length) { const ys = curveData.pts.map(p => p[1]); ymin = Math.floor((Math.min(...ys) - 0.05) * 10) / 10; ymax = Math.ceil((Math.max(...ys) + 0.08) * 10) / 10; }
+  const { X, Y } = axes(g, W, H, wmin, wmax, ymin, ymax, 'umidade w (%)', 'ρd (g/cm³)', pad);
+  // saturação 100%
+  const zav = []; for (let w = wmin; w <= wmax; w += (wmax - wmin) / 40) { const rd = m.Gs / (1 + w / 100 * m.Gs); if (rd <= ymax && rd >= ymin) zav.push([w, rd]); }
+  g.save(); g.beginPath(); g.rect(pad.l, pad.t, W - pad.l - pad.r, H - pad.t - pad.b); g.clip();
+  line(g, zav, X, Y, css('--steel'), 1.4, [5, 4]);
+  if (zav.length) { g.fillStyle = css('--steel'); g.font = '11px "IBM Plex Sans", sans-serif'; g.textAlign = 'left'; const z = zav[Math.floor(zav.length * 0.55)]; g.fillText('S = 100%', X(z[0]) + 4, Y(z[1]) - 8); }
+  if (curveData && curveData.pts.length) {
+    const pts = curveData.pts; line(g, pts, X, Y, css('--accent'), 2.2);
+    g.fillStyle = css('--accent'); for (const [x, y] of pts) { g.beginPath(); g.arc(X(x), Y(y), 3, 0, 7); g.fill(); }
+    if (pts.length > 4) { let b = pts[0]; for (const p of pts) if (p[1] > b[1]) b = p;
+      g.fillStyle = css('--ink'); g.font = '12px "IBM Plex Mono", monospace'; g.textAlign = 'center'; g.textBaseline = 'bottom';
+      g.fillText(`máx ${fmt(b[1], 3)} @ ${fmt(b[0], 1)}%`, X(b[0]), Y(b[1]) - 8); }
+  } else {
+    g.fillStyle = css('--muted'); g.font = '12px "IBM Plex Sans", sans-serif'; g.textAlign = 'center'; g.fillText('Clique em “Calcular curva” para simular 13 umidades', pad.l + (W - pad.l - pad.r) / 2, pad.t + 30);
+  }
+  // ponto do ensaio atual
+  if (S.phase === 'done' && S.mat && S.mat.family === 'soil') {
+    const Va = airVoids(S.mat, S.cond, S.H), rd = S.mat.Gs * (1 - Va) / (1 + S.cond.w * S.mat.Gs);
+    g.strokeStyle = css('--ink'); g.lineWidth = 2; g.beginPath(); g.arc(X(S.cond.w * 100), Y(rd), 6, 0, 7); g.stroke();
+  }
+  g.restore();
+}
+function drawCurveMarker() { drawCurve(); }
+
+/* ======================= RESULTADOS ======================= */
+function pill(cls, txt) { return `<span class="pill ${cls}">${txt}</span>`; }
+function renderResults() {
+  const tb = $('resTable');
+  if (!S.mat || S.phase !== 'done') { tb.innerHTML = '<tbody><tr><td>O resultado aparece quando os golpes nas duas faces terminam. Use “Ir ao resultado” para calcular na hora.</td></tr></tbody>'; return; }
+  const m = S.mat, H = S.H, Va = airVoids(m, S.cond, H);
+  const hOk = Math.abs(H * 1000 - 63.5) <= 1.3;
+  const rows = [];
+  rows.push(['Altura final do CP', fmt(H * 1000, 1) + ' mm', hOk ? pill('ok', '63,5 ± 1,3 mm') : pill('warn', 'fora de 63,5 ± 1,3 mm')]);
+  if (m.family === 'soil') {
+    const w = S.cond.w, rhod = m.Gs * (1 - Va) / (1 + w * m.Gs), e = m.Gs / rhod - 1, Sr = w * m.Gs / e;
+    const zav = m.Gs / (1 + w * m.Gs);
+    rows.push(['Massa úmida do CP', fmt(specimenMass(m, S.cond) * 1000, 0) + ' g', '']);
+    rows.push(['Massa específica aparente seca ρd', fmt(rhod, 3) + ' g/cm³', '']);
+    rows.push(['Índice de vazios e', fmt(e, 3), '']);
+    rows.push(['Grau de saturação S', fmt(Sr * 100, 1) + ' %', Sr > 0.95 ? pill('warn', 'próximo da saturação') : '']);
+    rows.push(['Vazios de ar', fmt(Va * 100, 2) + ' %', '']);
+    rows.push(['ρd na saturação (S = 100%)', fmt(zav, 3) + ' g/cm³', '']);
+    const dw = (w - m.wot) * 100;
+    rows.push(['Umidade em relação à ótima de referência', (dw >= 0 ? '+' : '') + fmt(dw, 1) + ' pp', Math.abs(dw) <= 2 ? pill('ok', 'dentro de ±2 pp') : pill('warn', dw > 0 ? 'ramo úmido' : 'ramo seco')]);
+  } else {
+    const Gmb = m.Gmm * (1 - Va), Ps = 1 - m.Pb / 100;
+    const VAM = 100 - Gmb * Ps / m.Gsb * 100, RBV = 100 * (VAM - Va * 100) / VAM;
+    const vaCls = Va >= 0.03 && Va <= 0.05 ? 'ok' : (Va < 0.02 || Va > 0.07 ? 'bad' : 'warn');
+    rows.push(['Massa da mistura', fmt(1200, 0) + ' g', '']);
+    rows.push(['Densidade aparente Gmb', fmt(Gmb, 3), '']);
+    rows.push(['Densidade máxima medida Gmm', fmt(m.Gmm, 3), '']);
+    rows.push(['Volume de vazios Va', fmt(Va * 100, 2) + ' %', m.family === 'cold' ? '' : pill(vaCls, 'DNIT 031: 3 a 5 %')]);
+    rows.push(['Vazios do agregado mineral VAM', fmt(VAM, 1) + ' %', VAM >= 15 ? pill('ok', '≥ 15 % (Dmáx 12,5)') : pill('warn', '< 15 % (Dmáx 12,5)')]);
+    rows.push(['Relação betume/vazios RBV', fmt(RBV, 1) + ' %', RBV >= 75 && RBV <= 82 ? pill('ok', '75 a 82 %') : pill('warn', 'fora de 75 a 82 %')]);
+    if (m.family === 'asphalt') rows.push(['Temperatura no último golpe', fmt(S.history[S.history.length - 1].T, 1) + ' °C', '']);
+  }
+  rows.push(['Energia total aplicada', fmt(S.Ecum / 1000, 2) + ' kJ (' + fmt(S.Ecum / (AREA * H) / 1e6, 2) + ' MJ/m³)', '']);
+  tb.innerHTML = '<tbody>' + rows.map(r => `<tr><th scope="row">${r[0]}</th><td class="num">${r[1]}</td><td>${r[2]}</td></tr>`).join('') + '</tbody>';
+}
+
+/* ======================= CÂMERA ======================= */
+const orbit = { r: 1.35, th: 0.75, ph: 1.2, ty: 0.3 };
+const pointers = new Map(); let pinch0 = 0;
+canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY }); });
+canvas.addEventListener('pointermove', e => {
+  if (!pointers.has(e.pointerId)) return;
+  const p = pointers.get(e.pointerId), dx = e.clientX - p.x, dy = e.clientY - p.y;
+  p.x = e.clientX; p.y = e.clientY;
+  if (pointers.size === 1) { orbit.th -= dx * 0.008; orbit.ph = Math.min(1.62, Math.max(0.15, orbit.ph - dy * 0.008)); }
+  else if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y);
+    if (pinch0) orbit.r = Math.min(3, Math.max(0.3, orbit.r * pinch0 / d)); pinch0 = d;
+  }
+});
+const endP = e => { pointers.delete(e.pointerId); pinch0 = 0; };
+canvas.addEventListener('pointerup', endP); canvas.addEventListener('pointercancel', endP);
+canvas.addEventListener('wheel', e => { e.preventDefault(); orbit.r = Math.min(3, Math.max(0.3, orbit.r * Math.exp(e.deltaY * 0.001))); }, { passive: false });
+function placeCamera() {
+  const { r, th, ph, ty } = orbit;
+  camera.position.set(r * Math.sin(ph) * Math.sin(th), ty + r * Math.cos(ph), r * Math.sin(ph) * Math.cos(th));
+  camera.lookAt(0, ty, 0);
+}
+function resize() {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+  drawCharts(); drawCurve();
+}
+new ResizeObserver(resize).observe(canvas);
+function applyTheme() {
+  scene.background = new THREE.Color(css('--scene'));
+  scene.fog = new THREE.Fog(scene.background, 2.5, 5);
+  drawCharts(); drawCurve();
+}
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+new MutationObserver(applyTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+/* ======================= LOOP ======================= */
+let lastT = performance.now(), roTimer = 0, chTimer = 0, lastBlowDrawn = -1;
+const SUB = 1 / 600;
+function frame(now) {
+  const dtReal = Math.min(0.05, (now - lastT) / 1000); lastT = now;
+  if (running && S.phase !== 'done') {
+    let simDt = dtReal * speed();
+    if (S.phase === 'pour') simDt = Math.min(simDt, 1 / 30);
+    // no impacto, avança em passos menores para respeitar a duração do pulso
+    while (simDt > 1e-9) {
+      const h = Math.min(simDt, S.phase === 'pour' ? 1 / 480 : SUB);
+      step(h); simDt -= h;
+      if (S.phase === 'done') break;
+    }
+  }
+  syncScene();
+  placeCamera();
+  renderer.render(scene, camera);
+  roTimer += dtReal;
+  if (roTimer > 0.1) { roTimer = 0; updateReadouts(); }
+  if (S.blow !== lastBlowDrawn) { lastBlowDrawn = S.blow; drawCharts(); }
+  requestAnimationFrame(frame);
+}
+
+updateFieldUI();
+buildMold();
+resetSim();
+applyTheme();
+$('hudSpeed').textContent = $('speedOut').textContent;
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
